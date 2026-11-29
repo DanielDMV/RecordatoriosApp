@@ -52,13 +52,17 @@ class ImportadorRecordatoriosRemotos(
             val dao = database.recordatorioDao()
             val operaciones = database.operacionPendienteDao()
 
+            val bajasLocales = operaciones.obtenerPendientes()
+                .filter { it.tipo == TipoOperacionPendiente.ELIMINAR.name }
+                .mapNotNull { it.remoteId }
+                .toSet()
             var incorporados = 0
             var actualizados = 0
             var ignorados = 0
 
             for (dto in registros.distinctBy { it.id }) {
 
-                if (!esValido(dto)) {
+                if (!esValido(dto) || dto.id in bajasLocales) {
                     ignorados++
                     continue
                 }

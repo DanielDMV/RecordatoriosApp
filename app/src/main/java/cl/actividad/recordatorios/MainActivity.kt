@@ -1,6 +1,14 @@
 package cl.actividad.recordatorios
 
+import android.net.ConnectivityManager
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import cl.actividad.recordatorios.data.sync.observarConexion
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -78,6 +86,32 @@ class MainActivity : ComponentActivity() {
 
         AppContainer.initialize(applicationContext)
 
+        val sincronizacionViewModel = ViewModelProvider(
+            this,
+            SincronizacionViewModelFactory(
+                if (AppContainer.servidorRemotoConfigurado) {
+                    AppContainer.sincronizadorCreaciones
+                } else {
+                    null
+                }
+            )
+        )[SincronizacionViewModel::class.java]
+
+        if (AppContainer.servidorRemotoConfigurado) {
+            val conectividad = checkNotNull(getSystemService(ConnectivityManager::class.java))
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    var conectadaAntes: Boolean? = null
+                    observarConexion(conectividad).collect { conectada ->
+                        if (conectadaAntes == false && conectada) {
+                            sincronizacionViewModel.alRecuperarConexion()
+                        }
+                        conectadaAntes = conectada
+                    }
+                }
+            }
+        }
+
         enableEdgeToEdge()
 
         setContent {
@@ -106,16 +140,6 @@ class MainActivity : ComponentActivity() {
 
                 val listadoViewModel: ListadoViewModel = viewModel(
                     factory = ListadoViewModelFactory(repository)
-                )
-
-                val sincronizacionViewModel: SincronizacionViewModel = viewModel(
-                    factory = SincronizacionViewModelFactory(
-                        if (AppContainer.servidorRemotoConfigurado) {
-                            AppContainer.sincronizadorCreaciones
-                        } else {
-                            null
-                        }
-                    )
                 )
 
                 val mensajeSincronizacion by sincronizacionViewModel.mensaje

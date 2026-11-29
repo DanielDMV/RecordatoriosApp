@@ -36,6 +36,13 @@ class RemoteRecordatoriosDataSource(
         }
     }
 
+    suspend fun actualizar(
+        remoteId: String,
+        operationId: String,
+        request: CrearRecordatorioRequest
+    ): ResultadoRemoto<RecordatorioDto> =
+        procesar { api.actualizarRecordatorio(remoteId, operationId, request) }
+
     private suspend fun <T : Any> procesar(
         solicitud: suspend () -> Response<T>
     ): ResultadoRemoto<T> {

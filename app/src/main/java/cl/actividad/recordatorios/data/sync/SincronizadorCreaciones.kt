@@ -1,11 +1,25 @@
 package cl.actividad.recordatorios.data.sync
 
-import cl.actividad.recordatorios.data.local.ConfirmadorCreacionLocal
+import androidx.room.withTransaction
+import cl.actividad.recordatorios.data.local.OperacionPendienteEntity
+import cl.actividad.recordatorios.data.local.RecordatorioEntity
 import cl.actividad.recordatorios.data.local.RecordatoriosDatabase
 import cl.actividad.recordatorios.data.remote.CrearRecordatorioRequest
+import cl.actividad.recordatorios.data.remote.RecordatorioDto
 import cl.actividad.recordatorios.data.remote.RemoteRecordatoriosDataSource
 import cl.actividad.recordatorios.data.remote.ResultadoRemoto
+import com.google.gson.GsonBuilder
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+data class ResultadoEnvios(
+    val creaciones: Int,
+    val ediciones: Int,
+    val error: String?
+)
 
 class SincronizadorCreaciones(
     private val database: RecordatoriosDatabase,
@@ -14,235 +28,179 @@ class SincronizadorCreaciones(
 
     private val operaciones = database.operacionPendienteDao()
     private val recordatorios = database.recordatorioDao()
-    private val confirmador = ConfirmadorCreacionLocal(database)
+    private val importador = ImportadorRecordatoriosRemotos(database, remoto)
+    private val gson = GsonBuilder().serializeNulls().create()
+    private val ejecucion = Mutex()
 
+    suspend fun sincronizar(): Int = enviarPendientes().creaciones
 
-    suspend fun sincronizar(): Int {
+    suspend fun tieneEnviosPendientes(): Boolean =
+        operaciones.obtenerPendientes().any { it.esEnvio() }
 
-        val confirmadasPorReconciliacion = reconciliarInciertas()
+    suspend fun enviarPendientes(): ResultadoEnvios = ejecucion.withLock {
+        operaciones.recuperarOperacionesVencidas(System.currentTimeMillis())
+        val idsPendientes = operaciones.obtenerPendientes()
+            .filter { it.esEnvio() }
+            .map { it.recordatorioId }
+            .distinct()
+        var creaciones = 0
+        var ediciones = 0
+        var error: String? = null
 
-        val pendientes = operaciones.obtenerPendientes()
-            .filter {
-                it.tipo == TipoOperacionPendiente.CREAR.name &&
-                        it.estadoEnvio == "PENDIENTE"
-            }
-
-        var confirmadas = confirmadasPorReconciliacion
-
-        for (operacion in pendientes) {
-
-            val ahora = System.currentTimeMillis()
-            val token = UUID.randomUUID().toString()
-            val vencimiento = ahora + 60_000L
-
-            val adquirida = operaciones.adquirirOperacion(
-                operationId = operacion.operationId,
-                ahora = ahora,
-                bloqueadaHasta = vencimiento,
-                tokenBloqueo = token
-            )
-
-            if (adquirida != 1) continue
-
-            val recordatorio =
-                recordatorios.obtenerPorId(operacion.recordatorioId)
-
-            if (recordatorio == null) {
-                operaciones.marcarResultadoIncierto(
-                    operacion.operationId,
-                    token,
-                    System.currentTimeMillis(),
-                    "Recordatorio local no encontrado"
-                )
-                continue
-            }
-
-            val versionLocal = recordatorio.fechaModificacion
-
-            val intentoRegistrado = operaciones.registrarIntentoEnvio(
-                operationId = operacion.operationId,
-                tokenBloqueo = token,
-                ahora = System.currentTimeMillis()
-            )
-
-            if (intentoRegistrado != 1) continue
-
-            val resultado = remoto.crear(
-                operationId = operacion.operationId,
-                request = CrearRecordatorioRequest(
-                    titulo = recordatorio.titulo,
-                    descripcion = recordatorio.descripcion,
-                    categoria = recordatorio.categoriaNombre,
-                    prioridad = recordatorio.prioridad,
-                    estado = recordatorio.estado
-                )
-            )
-
-            when (resultado) {
-
-                is ResultadoRemoto.Exito -> {
-
-                    val remoteId = resultado.datos.id
-
-                    if (remoteId.isNotBlank()) {
-
-                        val confirmado = confirmador.confirmar(
-                            operationId = operacion.operationId,
-                            tokenBloqueo = token,
-                            remoteId = remoteId,
-                            estadoFinal =
-                                EstadoSincronizacion.SINCRONIZADO.name,
-                            ahora = System.currentTimeMillis(),
-                            fechaVersionEsperada = versionLocal
-                        )
-
-                        if (confirmado) {
-                            confirmadas++
-                            continue
-                        }
-                    }
-
-                    operaciones.marcarResultadoIncierto(
-                        operacion.operationId,
-                        token,
-                        System.currentTimeMillis(),
-                        "Confirmación remota no aplicada localmente"
-                    )
+        for (id in idsPendientes) {
+            while (true) {
+                val pendientes = operaciones.obtenerPorRecordatorio(id).filter { it.esEnvio() }
+                val operacion = pendientes.firstOrNull { it.tipo == "CREAR" }
+                    ?: pendientes.firstOrNull()
+                    ?: break
+                val fallo = enviar(operacion)
+                if (fallo != null) {
+                    if (error == null || fallo == ERROR_TIMEOUT) error = fallo
+                    break
                 }
-
-                is ResultadoRemoto.ErrorHttp -> {
-                    operaciones.marcarResultadoIncierto(
-                        operacion.operationId,
-                        token,
-                        System.currentTimeMillis(),
-                        "Error HTTP ${resultado.codigo}"
-                    )
-                }
-
-                ResultadoRemoto.Timeout -> {
-                    operaciones.marcarResultadoIncierto(
-                        operacion.operationId,
-                        token,
-                        System.currentTimeMillis(),
-                        "Tiempo de espera agotado"
-                    )
-                }
-
-                ResultadoRemoto.SinConexion -> {
-                    operaciones.marcarResultadoIncierto(
-                        operacion.operationId,
-                        token,
-                        System.currentTimeMillis(),
-                        "Error de comunicación"
-                    )
-                }
+                if (operaciones.obtenerPorOperacion(operacion.operationId) != null) break
+                if (operacion.tipo == "CREAR") creaciones++ else ediciones++
             }
         }
-
-        return confirmadas
+        ResultadoEnvios(creaciones, ediciones, error)
     }
 
-    private suspend fun reconciliarInciertas(): Int {
+    private suspend fun enviar(operacion: OperacionPendienteEntity): String? {
+        val local = recordatorios.obtenerPorId(operacion.recordatorioId) ?: return null
+        val esCreacion = operacion.tipo == "CREAR"
+        val remoteId = local.remoteId
+        if (!esCreacion && remoteId == null) return "La edición requiere un identificador remoto"
 
-        val inciertas = operaciones.obtenerOperacionesInciertas()
-            .filter {
-                it.tipo == TipoOperacionPendiente.CREAR.name
+        val recibo = if (operacion.estadoEnvio == "RESULTADO_INCIERTO") {
+            when (val resultado = remoto.consultarOperacion(operacion.operationId)) {
+                is ResultadoRemoto.Exito -> resultado.datos
+                is ResultadoRemoto.ErrorHttp ->
+                    if (resultado.codigo == 404) null else return resultado.mensaje()
+                else -> return resultado.mensaje()
+            }.also {
+                if (operaciones.volverAPendiente(operacion.operationId) != 1) return null
+            }
+        } else {
+            null
+        }
+
+        val token = UUID.randomUUID().toString()
+        val ahora = System.currentTimeMillis()
+        val adquirida = operaciones.adquirirOperacion(
+            operacion.operationId, ahora, ahora + 60_000L, token
+        )
+        if (adquirida != 1) return null
+
+        var motivo = "Envío interrumpido; se comprobará el resultado antes de reintentar"
+        var confirmada = false
+        try {
+            val payload = operacion.payloadJson?.let {
+                gson.fromJson(it, CrearRecordatorioRequest::class.java)
+            } ?: recibo?.solicitud() ?: local.solicitud()
+
+            val respuesta = if (recibo != null) {
+                recibo
+            } else {
+                val registrado = operaciones.guardarEnvio(
+                    operacion.operationId, token, System.currentTimeMillis(), gson.toJson(payload)
+                )
+                if (registrado != 1) return motivo
+
+                val resultado = if (esCreacion) {
+                    remoto.crear(operacion.operationId, payload)
+                } else {
+                    remoto.actualizar(checkNotNull(remoteId), operacion.operationId, payload)
+                }
+                if (resultado !is ResultadoRemoto.Exito) {
+                    motivo = resultado.mensaje()
+                    return motivo
+                }
+                resultado.datos
             }
 
-        var confirmadas = 0
-
-        for (operacion in inciertas) {
-
-            when (
-                val resultado = remoto.consultarOperacion(
-                    operacion.operationId
-                )
+            if (respuesta.id.isBlank() || (!esCreacion && respuesta.id != remoteId) ||
+                respuesta.solicitud() != payload
             ) {
+                motivo = "La respuesta remota no coincide con la operación pendiente"
+                return motivo
+            }
 
-                is ResultadoRemoto.Exito -> {
-
-                    val local = recordatorios.obtenerPorId(
-                        operacion.recordatorioId
-                    ) ?: continue
-
-                    val remotoEncontrado = resultado.datos
-
-                    // No confirmar una versión distinta de la local.
-                    val mismosDatos =
-                        local.titulo == remotoEncontrado.titulo &&
-                                local.descripcion == remotoEncontrado.descripcion &&
-                                local.categoriaNombre == remotoEncontrado.categoria &&
-                                local.prioridad == remotoEncontrado.prioridad &&
-                                local.estado == remotoEncontrado.estado
-
-                    if (!mismosDatos || remotoEncontrado.id.isBlank()) {
-                        continue
-                    }
-
-                    val recuperada =
-                        operaciones.recuperarCreacionNoEncontrada(
-                            operacion.operationId
-                        )
-
-                    if (recuperada != 1) continue
-
-                    val ahora = System.currentTimeMillis()
-                    val token = UUID.randomUUID().toString()
-
-                    val adquirida = operaciones.adquirirOperacion(
-                        operationId = operacion.operationId,
-                        ahora = ahora,
-                        bloqueadaHasta = ahora + 60_000L,
-                        tokenBloqueo = token
+            confirmada = confirmar(operacion, token, respuesta)
+            if (!confirmada) {
+                motivo = "La confirmación remota sigue pendiente en el dispositivo"
+                return motivo
+            }
+            return null
+        } finally {
+            if (!confirmada) {
+                withContext(NonCancellable) {
+                    operaciones.marcarResultadoIncierto(
+                        operacion.operationId, token, System.currentTimeMillis(), motivo
                     )
-
-                    if (adquirida != 1) continue
-
-                    val confirmada = confirmador.confirmar(
-                        operationId = operacion.operationId,
-                        tokenBloqueo = token,
-                        remoteId = remotoEncontrado.id,
-                        estadoFinal =
-                            EstadoSincronizacion.SINCRONIZADO.name,
-                        ahora = System.currentTimeMillis(),
-                        fechaVersionEsperada = local.fechaModificacion
-                    )
-
-                    if (confirmada) {
-                        confirmadas++
-                    }
-                }
-
-                is ResultadoRemoto.ErrorHttp -> {
-
-                    if (resultado.codigo == 404) {
-                        operaciones.recuperarCreacionNoEncontrada(
-                            operacion.operationId
-                        )
-                    }
-
-                    // Cualquier otro código conserva el estado incierto.
-                }
-
-                ResultadoRemoto.Timeout -> {
-                    // No repetir el POST sin conocer su resultado.
-                }
-
-                ResultadoRemoto.SinConexion -> {
-                    // Conservar la operación para una consulta posterior.
                 }
             }
         }
-
-        return confirmadas
-    }
-    private val importador = ImportadorRecordatoriosRemotos(
-        database = database,
-        remoto = remoto
-    )
-
-    suspend fun importarDesdeServidor(): ResultadoImportacion {
-        return importador.importar()
     }
 
+    private suspend fun confirmar(
+        operacion: OperacionPendienteEntity,
+        token: String,
+        respuesta: RecordatorioDto
+    ): Boolean = database.withTransaction {
+        val local = recordatorios.obtenerPorId(operacion.recordatorioId)
+            ?: return@withTransaction false
+        if (local.remoteId != null && local.remoteId != respuesta.id) {
+            return@withTransaction false
+        }
+
+        val ahora = System.currentTimeMillis()
+        if (operaciones.eliminarConfirmada(operacion.operationId, token, ahora) != 1) {
+            return@withTransaction false
+        }
+
+        val cambiosMasRecientes = local.solicitud() != respuesta.solicitud()
+        val otrosEnvios = operaciones.obtenerPorRecordatorio(local.id).any { it.esEnvio() }
+        if (cambiosMasRecientes && !otrosEnvios) {
+            operaciones.insertar(
+                OperacionPendienteEntity(
+                    operationId = UUID.randomUUID().toString(),
+                    recordatorioId = local.id,
+                    tipo = "ACTUALIZAR",
+                    remoteId = respuesta.id,
+                    creadaEn = ahora
+                )
+            )
+        }
+        val estado = if (cambiosMasRecientes || otrosEnvios) {
+            EstadoSincronizacion.PENDIENTE
+        } else {
+            EstadoSincronizacion.SINCRONIZADO
+        }
+        check(recordatorios.actualizar(
+            local.copy(remoteId = respuesta.id, estadoSincronizacion = estado.name)
+        ) == 1)
+        true
+    }
+
+    suspend fun importarDesdeServidor(): ResultadoImportacion = importador.importar()
+
+    private fun OperacionPendienteEntity.esEnvio(): Boolean =
+        tipo == "CREAR" || tipo == "ACTUALIZAR"
+
+    private fun RecordatorioEntity.solicitud() =
+        CrearRecordatorioRequest(titulo, descripcion, categoriaNombre, prioridad, estado)
+
+    private fun RecordatorioDto.solicitud() =
+        CrearRecordatorioRequest(titulo, descripcion, categoria, prioridad, estado)
+
+    private fun ResultadoRemoto<*>.mensaje(): String = when (this) {
+        is ResultadoRemoto.ErrorHttp -> "Error HTTP ${codigo}"
+        ResultadoRemoto.Timeout -> ERROR_TIMEOUT
+        ResultadoRemoto.SinConexion -> "Sin conexión con el servidor"
+        is ResultadoRemoto.Exito -> error("Se esperaba un error remoto")
+    }
+
+    private companion object {
+        const val ERROR_TIMEOUT = "Tiempo de espera agotado"
+    }
 }

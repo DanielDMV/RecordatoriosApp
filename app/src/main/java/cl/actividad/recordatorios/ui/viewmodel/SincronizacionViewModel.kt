@@ -27,48 +27,66 @@ class SincronizacionViewModel(
     private val _procesando = MutableStateFlow(false)
     val procesando = _procesando.asStateFlow()
 
-    fun sincronizar() {
-        if (_procesando.value) return
+    private var reconexionPendiente = false
 
+    fun sincronizar() = solicitarSincronizacion(automatica = false)
+
+    fun alRecuperarConexion() = solicitarSincronizacion(automatica = true)
+
+    private fun solicitarSincronizacion(automatica: Boolean) {
+        if (_procesando.value) {
+            if (automatica) reconexionPendiente = true
+            return
+        }
         val servicio = sincronizador ?: run {
             _mensaje.value = "No existe un servidor remoto configurado."
             return
         }
 
+        _procesando.value = true
         viewModelScope.launch {
-            _procesando.value = true
-            _mensaje.value = "Sincronizando recordatorios..."
-
             try {
-
-                val confirmados = servicio.sincronizar()
-
-                val importacion = servicio.importarDesdeServidor()
-
-                _mensaje.value = when (importacion) {
-
-                    is ResultadoImportacion.Correcto ->
-                        "Creaciones confirmadas: $confirmados. " +
-                                "Importados: ${importacion.incorporados}. " +
-                                "Actualizados: ${importacion.actualizados}. " +
-                                "Ignorados: ${importacion.ignorados}."
-
-                    is ResultadoImportacion.Error ->
-                        "Creaciones confirmadas: $confirmados. " +
-                                "Consulta remota: ${importacion.mensaje}. " +
-                                "Los datos locales se conservaron."
+                if (!automatica || servicio.tieneEnviosPendientes()) {
+                    ejecutarSincronizacion(servicio)
                 }
-
-
+                while (reconexionPendiente) {
+                    reconexionPendiente = false
+                    if (servicio.tieneEnviosPendientes()) {
+                        ejecutarSincronizacion(servicio)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _mensaje.value =
-                    "No se pudo completar la sincronizacion. " +
-                            "Los datos locales permanecen guardados."
+                _mensaje.value = "No se pudo consultar la cola local para sincronizar."
             } finally {
                 _procesando.value = false
             }
+        }
+    }
+
+    private suspend fun ejecutarSincronizacion(servicio: SincronizadorCreaciones) {
+        _mensaje.value = "Sincronizando recordatorios..."
+        try {
+            val envios = servicio.enviarPendientes()
+            val importacion = servicio.importarDesdeServidor()
+            val resumen = "Creaciones confirmadas: ${envios.creaciones}. " +
+                "Ediciones confirmadas: ${envios.ediciones}."
+            val errorEnvio = envios.error?.let { " Envío pendiente: $it." }.orEmpty()
+            _mensaje.value = when (importacion) {
+                is ResultadoImportacion.Correcto ->
+                    "$resumen$errorEnvio Importados: ${importacion.incorporados}. " +
+                        "Actualizados: ${importacion.actualizados}. " +
+                        "Ignorados: ${importacion.ignorados}."
+                is ResultadoImportacion.Error ->
+                    "$resumen$errorEnvio Consulta remota: ${importacion.mensaje}. " +
+                        "Los datos locales se conservaron."
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _mensaje.value = "No se pudo completar la sincronización. " +
+                "Los datos locales permanecen guardados."
         }
     }
 }

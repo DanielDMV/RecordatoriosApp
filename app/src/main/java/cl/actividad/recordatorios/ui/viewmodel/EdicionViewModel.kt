@@ -48,12 +48,15 @@ class EdicionViewModel(
                 }
 
                 recordatorioOriginal = recordatorio
+                val categoria = categoriasDisponibles.firstOrNull {
+                    it.nombre == recordatorio.categoria.nombre
+                } ?: recordatorio.categoria
 
                 _uiState.value = EdicionUiState.Formulario(
                     datos = CreacionUiState(
                         titulo = recordatorio.titulo,
                         descripcion = recordatorio.descripcion.orEmpty(),
-                        categoria = recordatorio.categoria,
+                        categoria = categoria,
                         prioridad = recordatorio.prioridad
                     ),
                     estado = recordatorio.estado,

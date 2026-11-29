@@ -5,6 +5,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 interface RecordatoriosApi {
@@ -15,6 +16,13 @@ interface RecordatoriosApi {
 
     @POST("recordatorios")
     suspend fun crearRecordatorio(
+        @Header("Idempotency-Key") operationId: String,
+        @Body request: CrearRecordatorioRequest
+    ): Response<RecordatorioDto>
+
+    @PUT("recordatorios/{remoteId}")
+    suspend fun actualizarRecordatorio(
+        @Path("remoteId") remoteId: String,
         @Header("Idempotency-Key") operationId: String,
         @Body request: CrearRecordatorioRequest
     ): Response<RecordatorioDto>

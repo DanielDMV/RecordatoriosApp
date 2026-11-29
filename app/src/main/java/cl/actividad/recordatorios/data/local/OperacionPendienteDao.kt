@@ -26,7 +26,7 @@ interface OperacionPendienteDao {
     @Query(
         """
         SELECT * FROM operaciones_pendientes
-        ORDER BY creadaEn ASC, operationId ASC
+        ORDER BY creadaEn ASC, rowid ASC
         """
     )
     suspend fun obtenerPendientes(): List<OperacionPendienteEntity>
@@ -35,7 +35,7 @@ interface OperacionPendienteDao {
         """
         SELECT * FROM operaciones_pendientes
         WHERE recordatorioId = :recordatorioId
-        ORDER BY creadaEn ASC
+        ORDER BY creadaEn ASC, rowid ASC
         """
     )
     suspend fun obtenerPorRecordatorio(
@@ -140,6 +140,51 @@ interface OperacionPendienteDao {
         ahora: Long
     ): Int
 
+
+    @Query(
+        """
+        UPDATE operaciones_pendientes
+        SET intentos = intentos + 1,
+            ultimoIntentoEn = :ahora,
+            payloadJson = COALESCE(payloadJson, :payloadJson)
+        WHERE operationId = :operationId
+          AND estadoEnvio = 'EN_PROCESO'
+          AND tokenBloqueo = :tokenBloqueo
+          AND bloqueadaHasta > :ahora
+        """
+    )
+    suspend fun guardarEnvio(
+        operationId: String,
+        tokenBloqueo: String,
+        ahora: Long,
+        payloadJson: String
+    ): Int
+
+    @Query(
+        """
+        DELETE FROM operaciones_pendientes
+        WHERE operationId = :operationId
+          AND estadoEnvio = 'EN_PROCESO'
+          AND tokenBloqueo = :tokenBloqueo
+          AND bloqueadaHasta > :ahora
+        """
+    )
+    suspend fun eliminarConfirmada(
+        operationId: String,
+        tokenBloqueo: String,
+        ahora: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE operaciones_pendientes
+        SET estadoEnvio = 'PENDIENTE', ultimoError = NULL
+        WHERE operationId = :operationId
+          AND estadoEnvio = 'RESULTADO_INCIERTO'
+          AND tokenBloqueo IS NULL
+        """
+    )
+    suspend fun volverAPendiente(operationId: String): Int
 
     // Recuperar operaciones cuyo bloqueo ha vencido.
     // No retornan a PENDIENTE: requieren reconciliación.

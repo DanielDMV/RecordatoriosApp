@@ -25,6 +25,14 @@ def inicializar():
                 payload TEXT NOT NULL
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS operaciones_confirmadas (
+                operation_id TEXT PRIMARY KEY,
+                recordatorio_id TEXT NOT NULL,
+                metodo TEXT NOT NULL,
+                payload TEXT NOT NULL
+            )
+        """)
 
 
 def respuesta_recordatorio(fila):
@@ -70,10 +78,7 @@ class Api(BaseHTTPRequestHandler):
                 return self.responder(400, {"error": "ID invalido"})
 
             with conectar() as db:
-                fila = db.execute(
-                    "SELECT * FROM recordatorios WHERE operation_id = ?",
-                    (operation_id,)
-                ).fetchone()
+                fila = buscar_operacion(db, operation_id)
 
             if fila is None:
                 return self.responder(
@@ -90,6 +95,21 @@ class Api(BaseHTTPRequestHandler):
         if urlsplit(self.path).path != "/recordatorios":
             return self.responder(404, {"error": "Ruta no encontrada"})
 
+        self.guardar("POST")
+
+    def do_PUT(self):
+        prefijo = "/recordatorios/"
+        ruta = urlsplit(self.path).path
+        if not ruta.startswith(prefijo):
+            return self.responder(404, {"error": "Ruta no encontrada"})
+
+        recordatorio_id = unquote(ruta[len(prefijo):])
+        if not recordatorio_id or "/" in recordatorio_id:
+            return self.responder(400, {"error": "ID invalido"})
+
+        self.guardar("PUT", recordatorio_id)
+
+    def guardar(self, metodo, recordatorio_id=None):
         operation_id = self.headers.get("Idempotency-Key", "").strip()
 
         if not operation_id or len(operation_id) > 128:
@@ -144,32 +164,75 @@ class Api(BaseHTTPRequestHandler):
         with conectar() as db:
             db.execute("BEGIN IMMEDIATE")
 
-            anterior = db.execute(
-                "SELECT * FROM recordatorios WHERE operation_id = ?",
-                (operation_id,)
-            ).fetchone()
-
-            if anterior is not None:
-                if anterior["payload"] != payload:
-                    return self.responder(
-                        409, {"error": "Clave usada con otros datos"}
-                    )
-
-                return self.responder(
-                    200, respuesta_recordatorio(anterior)
-                )
-
-            nuevo_id = str(uuid.uuid4())
-
-            db.execute(
-                """
-                INSERT INTO recordatorios(id, operation_id, payload)
-                VALUES (?, ?, ?)
-                """,
-                (nuevo_id, operation_id, payload)
+            estado, respuesta = guardar_operacion(
+                db, metodo, recordatorio_id, operation_id, payload
             )
 
-        return self.responder(201, {"id": nuevo_id, **datos})
+        return self.responder(estado, respuesta)
+
+
+def buscar_operacion(db, operation_id):
+    confirmada = db.execute(
+        """
+        SELECT recordatorio_id AS id, metodo, payload
+        FROM operaciones_confirmadas WHERE operation_id = ?
+        """,
+        (operation_id,),
+    ).fetchone()
+    if confirmada is not None:
+        return confirmada
+
+    return db.execute(
+        "SELECT id, 'POST' AS metodo, payload FROM recordatorios WHERE operation_id = ?",
+        (operation_id,),
+    ).fetchone()
+
+
+def guardar_operacion(db, metodo, recordatorio_id, operation_id, payload):
+    anterior = buscar_operacion(db, operation_id)
+    if anterior is not None:
+        if (
+            anterior["metodo"] != metodo
+            or anterior["payload"] != payload
+            or (recordatorio_id is not None and anterior["id"] != recordatorio_id)
+        ):
+            return 409, {"error": "Clave usada con otros datos"}
+        return 200, respuesta_recordatorio(anterior)
+
+    guardar_recibo = """
+        INSERT INTO operaciones_confirmadas
+        (operation_id, recordatorio_id, metodo, payload) VALUES (?, ?, ?, ?)
+    """
+    if metodo == "PUT":
+        actual = db.execute(
+            "SELECT operation_id, payload FROM recordatorios WHERE id = ?",
+            (recordatorio_id,),
+        ).fetchone()
+        if actual is None:
+            return 404, {"error": "Recordatorio no encontrado"}
+
+        # Preservar la respuesta de creaciones guardadas antes de incorporar recibos.
+        if db.execute(
+            "SELECT 1 FROM operaciones_confirmadas WHERE operation_id = ?",
+            (actual["operation_id"],),
+        ).fetchone() is None:
+            db.execute(
+                guardar_recibo,
+                (actual["operation_id"], recordatorio_id, "POST", actual["payload"]),
+            )
+        db.execute(
+            "UPDATE recordatorios SET payload = ? WHERE id = ?",
+            (payload, recordatorio_id),
+        )
+    else:
+        recordatorio_id = str(uuid.uuid4())
+        db.execute(
+            "INSERT INTO recordatorios(id, operation_id, payload) VALUES (?, ?, ?)",
+            (recordatorio_id, operation_id, payload),
+        )
+
+    db.execute(guardar_recibo, (operation_id, recordatorio_id, metodo, payload))
+    return (200 if metodo == "PUT" else 201), {"id": recordatorio_id, **json.loads(payload)}
 
 
 if __name__ == "__main__":

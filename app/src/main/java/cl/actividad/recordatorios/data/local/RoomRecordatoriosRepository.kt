@@ -114,18 +114,21 @@ class RoomRecordatoriosRepository(
                     recordatorio.id
                 )
 
-            val tieneCreacionPendiente =
-                operacionesExistentes.any {
-                    it.tipo == TipoOperacionPendiente.CREAR.name
-                }
+            val tieneEnvioSinIniciar = operacionesExistentes.any {
+                (it.tipo == TipoOperacionPendiente.CREAR.name ||
+                    it.tipo == TipoOperacionPendiente.ACTUALIZAR.name) &&
+                    it.estadoEnvio == "PENDIENTE" && it.intentos == 0
+            }
 
-            if (!tieneCreacionPendiente) {
-
+            if (!tieneEnvioSinIniciar) {
+                val crear = entidadAnterior.remoteId == null &&
+                    operacionesExistentes.none { it.tipo == TipoOperacionPendiente.CREAR.name }
+                val tipo = if (crear) TipoOperacionPendiente.CREAR else TipoOperacionPendiente.ACTUALIZAR
                 operacionesDao.insertar(
                     OperacionPendienteEntity(
                         operationId = UUID.randomUUID().toString(),
                         recordatorioId = recordatorio.id,
-                        tipo = TipoOperacionPendiente.ACTUALIZAR.name,
+                        tipo = tipo.name,
                         remoteId = entidadAnterior.remoteId,
                         payloadJson = null,
                         intentos = 0,
