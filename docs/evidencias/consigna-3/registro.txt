@@ -1,0 +1,10 @@
+Ciclo, reapertura con red, reapertura sin red e invalidez: cuatro ejecuciones instrumentadas aprobadas.
+
+d17c4c0097 REGISTRO uid=NhbEScRcTM97iqEW0HWtHQSMYLam recordatorios=1
+d17c4c0097 CIERRE sesion=nula datosPrivadosRetenidos=si
+d17c4c0097 AISLAMIENTO datosAjenosEnPantalla=0 lecturaAjena=PERMISSION_DENIED
+d17c4c0097 ERROR claveIncorrecta=rechazada sesion=nula
+d17c4c0097 INGRESO uid=NhbEScRcTM97iqEW0HWtHQSMYLam datosPropios=1 clavePersistida=no backupHabilitado=no transferenciaExcluida=si
+d17c4c0097 REAPERTURA modo=reabrir uid=NhbEScRcTM97iqEW0HWtHQSMYLam datosPropios=1
+d17c4c0097 REAPERTURA modo=sinred uid=NhbEScRcTM97iqEW0HWtHQSMYLam datosPropios=1
+d17c4c0097 INVALIDA cuentaDeshabilitada=si sesion=nula datosEnPantalla=0 reingreso=rechazado

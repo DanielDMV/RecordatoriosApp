@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,8 +34,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ResultadoAcceso
 import cl.actividad.recordatorios.ui.theme.RecordatoriosAppTheme
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -61,7 +60,9 @@ class AccesoActivity : ComponentActivity() {
         }
 
         val modelo = ViewModelProvider(this, viewModelFactory {
-            initializer { AccesoViewModel(firebase) }
+            initializer {
+                AccesoViewModel(firebase, intent.getBooleanExtra(EXTRA_SESION_INVALIDA, false))
+            }
         })[AccesoViewModel::class.java]
         if (firebase.uid != null) modelo.mostrarSesionExistente()
 
@@ -78,12 +79,21 @@ class AccesoActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        internal const val EXTRA_SESION_INVALIDA = "cl.actividad.recordatorios.SESION_INVALIDA"
+    }
 }
 
 private data class EstadoAcceso(val enCurso: Boolean = false, val error: String? = null)
 
-private class AccesoViewModel(private val firebase: FirebaseEmuladores) : ViewModel() {
-    val estado = MutableStateFlow(EstadoAcceso())
+private class AccesoViewModel(
+    private val firebase: FirebaseEmuladores,
+    sesionInvalidada: Boolean
+) : ViewModel() {
+    val estado = MutableStateFlow(
+        EstadoAcceso(error = "La sesión dejó de ser válida. Vuelve a iniciar sesión.".takeIf { sesionInvalidada })
+    )
 
     fun mostrarSesionExistente() {
         estado.value = EstadoAcceso(enCurso = true)
@@ -93,16 +103,15 @@ private class AccesoViewModel(private val firebase: FirebaseEmuladores) : ViewMo
         if (estado.value.enCurso) return
         estado.value = EstadoAcceso(enCurso = true)
         viewModelScope.launch {
-            try {
-                firebase.ingresar(correo.trim(), clave, registrar)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                estado.value = EstadoAcceso(
-                    error = if (registrar) "No se pudo crear la cuenta de prueba."
-                    else "No se pudo iniciar sesión. Revisa tus datos y el emulador de Firebase."
-                )
+            val error = when (firebase.acceder(correo.trim(), clave, registrar)) {
+                ResultadoAcceso.CORRECTO -> return@launch
+                ResultadoAcceso.SIN_CONEXION -> "Sin conexión con el servicio de acceso. Inténtalo de nuevo."
+                ResultadoAcceso.DATOS_INVALIDOS -> "No se pudo acceder. Revisa el correo y la contraseña."
+                ResultadoAcceso.CUENTA_EXISTENTE -> "No se pudo crear la cuenta. Si ya tienes una, inicia sesión."
+                ResultadoAcceso.CLAVE_DEBIL -> "Usa una contraseña de al menos seis caracteres."
+                ResultadoAcceso.NO_DISPONIBLE -> "El servicio de acceso no está disponible. Inténtalo de nuevo."
             }
+            estado.value = EstadoAcceso(error = error)
         }
     }
 }
@@ -112,7 +121,7 @@ private fun PantallaAcceso(
     estado: EstadoAcceso,
     acceder: (String, String, Boolean) -> Unit
 ) {
-    var correo by rememberSaveable { mutableStateOf("") }
+    var correo by remember { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     Scaffold { espacio ->
         Column(
@@ -155,7 +164,10 @@ private fun PantallaAcceso(
                 },
                 enabled = habilitado
             ) { Text("Crear cuenta de prueba") }
-            if (estado.enCurso) CircularProgressIndicator()
+            if (estado.enCurso) {
+                CircularProgressIndicator()
+                Text("Comprobando el acceso…")
+            }
             estado.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

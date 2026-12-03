@@ -2,14 +2,17 @@ package cl.actividad.recordatorios
 
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ValidacionSesion
 import cl.actividad.recordatorios.data.sync.observarConexion
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -82,9 +85,10 @@ import cl.actividad.recordatorios.ui.viewmodel.SincronizacionViewModel
 import cl.actividad.recordatorios.ui.viewmodel.SincronizacionViewModelFactory
 
 class MainActivity : ComponentActivity() {
-    private fun volverAlAcceso() {
+    private fun volverAlAcceso(invalidada: Boolean = false) {
         startActivity(Intent(this, AccesoActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            putExtra(AccesoActivity.EXTRA_SESION_INVALIDA, invalidada)
         })
         finish()
     }
@@ -106,31 +110,49 @@ class MainActivity : ComponentActivity() {
         )[SincronizacionViewModel::class.java]
 
         var sesionActiva by mutableStateOf(true)
+        var mostrarRecordatorios by mutableStateOf(false)
+        var cierreSolicitado = false
+        fun finalizarSesion() {
+            if (!sesionActiva) return
+            sesionActiva = false
+            volverAlAcceso(invalidada = !cierreSolicitado)
+        }
         lifecycleScope.launch {
             firebase.sesiones.collect { uidActual ->
-                if (uidActual != uid && sesionActiva) {
-                    sesionActiva = false
-                    volverAlAcceso()
-                }
+                if (uidActual != uid) finalizarSesion()
             }
         }
         val conectividad = checkNotNull(getSystemService(ConnectivityManager::class.java))
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var conectadaAntes: Boolean? = null
-                observarConexion(conectividad).collect { conectada ->
-                    if (conectadaAntes != true && conectada) {
-                        sincronizacionViewModel.alRecuperarConexion()
+                observarConexion(conectividad).collectLatest { conectada ->
+                    when (if (conectada) firebase.validarSesion(uid) else ValidacionSesion.NO_VERIFICADA) {
+                        ValidacionSesion.VALIDADA -> {
+                            mostrarRecordatorios = true
+                            sincronizacionViewModel.alRecuperarConexion()
+                        }
+                        ValidacionSesion.NO_VERIFICADA -> mostrarRecordatorios = true
+                        ValidacionSesion.INVALIDA -> finalizarSesion()
                     }
-                    conectadaAntes = conectada
                 }
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         enableEdgeToEdge()
 
         setContent {
             if (!sesionActiva) return@setContent
+            if (!mostrarRecordatorios) {
+                RecordatoriosAppTheme {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                return@setContent
+            }
 
             val preferenciasViewModel: PreferenciasViewModel = viewModel(
                 factory = PreferenciasViewModelFactory(
@@ -221,7 +243,11 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
 
-                                    OutlinedButton(onClick = firebase::salir) {
+                                    OutlinedButton(onClick = {
+                                        cierreSolicitado = true
+                                        firebase.salir()
+                                        finalizarSesion()
+                                    }) {
                                         Text("Cerrar sesión")
                                     }
 
