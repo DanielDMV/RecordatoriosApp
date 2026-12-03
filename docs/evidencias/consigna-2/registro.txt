@@ -1,0 +1,7 @@
+Creación, observación sin red, edición/reconexión/aislamiento y recuperación: pruebas instrumentadas aprobadas.
+
+b52ba12144 SIN_RED id=c4b92eeb-470b-412a-b1ff-da7e9b3636a7 pendientes=1 estado=RESULTADO_INCIERTO titulo=Revisar agenda semanal sin conexión
+b52ba12144 OBSERVADOR id=c4b92eeb-470b-412a-b1ff-da7e9b3636a7 documentos=1 titulo=Revisar agenda semanal
+b52ba12144 RECONECTADO id=c4b92eeb-470b-412a-b1ff-da7e9b3636a7 documentos=1 pendientes=0 reenvioSinReescritura=si
+b52ba12144 AISLAMIENTO vistaLocalVacia=si lecturaAjena=PERMISSION_DENIED escrituraAjena=PERMISSION_DENIED
+b52ba12144 RECUPERADO id=c4b92eeb-470b-412a-b1ff-da7e9b3636a7 documentos=1 pendientes=0
