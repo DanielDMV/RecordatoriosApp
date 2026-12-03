@@ -204,17 +204,13 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize()
                             ) {
 
-                                ControlesPrueba(
-                                    onCargar = {
-                                        listadoViewModel.cargarRecordatorios()
-                                    },
-                                    onVacio = {
-                                        listadoViewModel.simularEstadoVacio()
-                                    },
-                                    onError = {
-                                        listadoViewModel.simularError()
-                                    }
-                                )
+                                if (BuildConfig.DEBUG) {
+                                    ControlesPrueba(
+                                        onCargar = listadoViewModel::cargarRecordatorios,
+                                        onVacio = listadoViewModel::simularEstadoVacio,
+                                        onError = listadoViewModel::simularError
+                                    )
+                                }
 
                                 ControlesPreferencias(
                                     preferencias = preferencias,
