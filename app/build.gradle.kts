@@ -107,10 +107,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
 }
-val verificarRelease by tasks.registering {
+val verificarRelease = tasks.register("verificarRelease") {
     doLast {
         check(releaseFirebaseReady) {
             "Agrega app/src/release/google-services.json del proyecto Firebase de $releasePackage."
