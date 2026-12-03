@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.data.remote.ResultadoRemoto
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -42,7 +42,7 @@ class FlujoFirebaseRoomTest {
         val titulo = requireNotNull(args.getString("titulo"))
         val descripcion = "Guardado en Room y recuperado desde Firestore"
         val contexto = InstrumentationRegistry.getInstrumentation().targetContext
-        val firebase = checkNotNull(FirebaseEmuladores.obtener(contexto))
+        val firebase = checkNotNull(ServiciosFirebase.obtener(contexto))
         firebase.salir()
         runBlocking {
             withTimeout(20_000L) {

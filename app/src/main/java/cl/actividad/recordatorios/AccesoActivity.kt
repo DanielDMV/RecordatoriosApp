@@ -33,7 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.data.remote.ResultadoAcceso
 import cl.actividad.recordatorios.ui.theme.RecordatoriosAppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 class AccesoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val firebase = FirebaseEmuladores.obtener(this)
+        val firebase = ServiciosFirebase.obtener(this)
         if (firebase == null) {
             setContent {
                 RecordatoriosAppTheme {
@@ -88,7 +88,7 @@ class AccesoActivity : ComponentActivity() {
 private data class EstadoAcceso(val enCurso: Boolean = false, val error: String? = null)
 
 private class AccesoViewModel(
-    private val firebase: FirebaseEmuladores,
+    private val firebase: ServiciosFirebase,
     sesionInvalidada: Boolean
 ) : ViewModel() {
     val estado = MutableStateFlow(
@@ -129,7 +129,7 @@ private fun PantallaAcceso(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Recordatorios", style = MaterialTheme.typography.headlineMedium)
-            Text("Entorno local de pruebas")
+            if (BuildConfig.DEBUG) Text("Entorno local de pruebas")
             OutlinedTextField(
                 value = correo,
                 onValueChange = { correo = it },
@@ -163,7 +163,7 @@ private fun PantallaAcceso(
                     clave = ""
                 },
                 enabled = habilitado
-            ) { Text("Crear cuenta de prueba") }
+            ) { Text(if (BuildConfig.DEBUG) "Crear cuenta de prueba" else "Crear cuenta") }
             if (estado.enCurso) {
                 CircularProgressIndicator()
                 Text("Comprobando el acceso…")

@@ -26,7 +26,7 @@ enum class ResultadoAcceso {
 
 enum class ValidacionSesion { VALIDADA, NO_VERIFICADA, INVALIDA }
 
-class FirebaseEmuladores private constructor(
+class ServiciosFirebase private constructor(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore
 ) {
@@ -99,29 +99,35 @@ class FirebaseEmuladores private constructor(
         private const val PROYECTO = "demo-recordatorios-a4"
 
         @Volatile
-        private var instancia: FirebaseEmuladores? = null
+        private var instancia: ServiciosFirebase? = null
 
         @Synchronized
-        fun obtener(context: Context): FirebaseEmuladores? {
+        fun obtener(context: Context): ServiciosFirebase? {
             val host = BuildConfig.FIREBASE_EMULATOR_HOST
-            if (!BuildConfig.DEBUG || host.isBlank()) return null
             instancia?.let { return it }
 
-            // El proyecto demo solo existe en los emuladores. Estos valores no son credenciales.
-            val opciones = FirebaseOptions.Builder()
-                .setApplicationId("1:1234567890:android:0000000000000000000000")
-                .setProjectId(PROYECTO)
-                .setApiKey("demo-api-key")
-                .build()
-            val app = FirebaseApp.initializeApp(context.applicationContext, opciones, PROYECTO)
-            val auth = FirebaseAuth.getInstance(app).apply { useEmulator(host, 9099) }
+            val appContext = context.applicationContext
+            val app = if (BuildConfig.DEBUG) {
+                // El proyecto demo solo existe en los emuladores.
+                val opciones = FirebaseOptions.Builder()
+                    .setApplicationId("1:1234567890:android:0000000000000000000000")
+                    .setProjectId(PROYECTO)
+                    .setApiKey("demo-api-key")
+                    .build()
+                FirebaseApp.initializeApp(appContext, opciones, PROYECTO)
+            } else {
+                FirebaseApp.initializeApp(appContext) ?: return null
+            }
+            val auth = FirebaseAuth.getInstance(app).apply {
+                if (BuildConfig.DEBUG) useEmulator(host, 9099)
+            }
             val firestore = FirebaseFirestore.getInstance(app).apply {
-                useEmulator(host, 8080)
+                if (BuildConfig.DEBUG) useEmulator(host, 8080)
                 firestoreSettings = FirebaseFirestoreSettings.Builder(firestoreSettings)
                     .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                     .build()
             }
-            return FirebaseEmuladores(auth, firestore).also { instancia = it }
+            return ServiciosFirebase(auth, firestore).also { instancia = it }
         }
     }
 }

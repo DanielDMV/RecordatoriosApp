@@ -21,3 +21,10 @@ local.properties
 /firestore-debug.log
 /ui-debug.log
 /auth-debug.log
+/app/src/release/google-services.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties

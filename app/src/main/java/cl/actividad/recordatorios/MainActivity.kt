@@ -8,7 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.data.remote.ValidacionSesion
 import cl.actividad.recordatorios.data.sync.observarConexion
 import kotlinx.coroutines.flow.collect
@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val firebase = FirebaseEmuladores.obtener(this)
+        val firebase = ServiciosFirebase.obtener(this)
         val uid = firebase?.uid
         if (firebase == null || uid == null) {
             volverAlAcceso()

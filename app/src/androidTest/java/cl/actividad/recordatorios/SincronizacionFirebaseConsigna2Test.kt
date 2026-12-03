@@ -17,7 +17,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cl.actividad.recordatorios.data.remote.CrearRecordatorioRequest
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.data.remote.ResultadoRemoto
 import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
@@ -47,7 +47,7 @@ class SincronizacionFirebaseConsigna2Test {
     private val instrumentacion = InstrumentationRegistry.getInstrumentation()
     private val contexto = instrumentacion.targetContext
     private val args = InstrumentationRegistry.getArguments()
-    private val firebase by lazy { checkNotNull(FirebaseEmuladores.obtener(contexto)) }
+    private val firebase by lazy { checkNotNull(ServiciosFirebase.obtener(contexto)) }
     private val caso get() = requireNotNull(args.getString("caso")).also { require(it.matches(Regex("[a-z0-9]+"))) }
     private val correo get() = "consigna2-$caso@example.test"
     private val clave get() = requireNotNull(args.getString("clave"))

@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.model.Categoria
 import cl.actividad.recordatorios.model.EstadoRecordatorio
 import cl.actividad.recordatorios.model.Prioridad
@@ -46,7 +46,7 @@ class AutenticacionFirebaseConsigna3Test {
     private val instrumentacion = InstrumentationRegistry.getInstrumentation()
     private val contexto = instrumentacion.targetContext
     private val args = InstrumentationRegistry.getArguments()
-    private val firebase by lazy { checkNotNull(FirebaseEmuladores.obtener(contexto)) }
+    private val firebase by lazy { checkNotNull(ServiciosFirebase.obtener(contexto)) }
     private val caso get() = requireNotNull(args.getString("caso")).also { require(it.matches(Regex("[a-z0-9]+"))) }
     private val clave get() = requireNotNull(args.getString("clave"))
     private val principal get() = "consigna3-$caso@example.test"

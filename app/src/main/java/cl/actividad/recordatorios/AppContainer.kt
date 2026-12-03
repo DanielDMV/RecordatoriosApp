@@ -11,7 +11,7 @@ import cl.actividad.recordatorios.data.local.migration.MIGRATION_2_3
 import cl.actividad.recordatorios.data.local.migration.MIGRATION_3_4
 import cl.actividad.recordatorios.data.preferences.DataStorePreferencesRepository
 import cl.actividad.recordatorios.data.preferences.UserPreferencesRepository
-import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
+import cl.actividad.recordatorios.data.remote.ServiciosFirebase
 import cl.actividad.recordatorios.data.sync.SincronizadorCreaciones
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -30,7 +30,7 @@ object AppContainer {
     @Synchronized
     fun recordatorios(
         context: Context,
-        firebase: FirebaseEmuladores,
+        firebase: ServiciosFirebase,
         uid: String
     ): RepositorioRecordatoriosSincronizados {
         require(firebase.uid == uid)
