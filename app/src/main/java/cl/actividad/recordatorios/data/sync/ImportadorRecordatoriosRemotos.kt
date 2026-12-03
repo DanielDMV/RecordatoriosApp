@@ -4,8 +4,9 @@ import androidx.room.withTransaction
 import cl.actividad.recordatorios.data.local.RecordatorioEntity
 import cl.actividad.recordatorios.data.local.RecordatoriosDatabase
 import cl.actividad.recordatorios.data.remote.RecordatorioDto
-import cl.actividad.recordatorios.data.remote.RemoteRecordatoriosDataSource
+import cl.actividad.recordatorios.data.remote.FuenteRemotaRecordatorios
 import cl.actividad.recordatorios.data.remote.ResultadoRemoto
+import cl.actividad.recordatorios.data.remote.mensajeServicio
 import cl.actividad.recordatorios.model.EstadoRecordatorio
 import cl.actividad.recordatorios.model.Prioridad
 
@@ -21,7 +22,7 @@ sealed interface ResultadoImportacion {
 
 class ImportadorRecordatoriosRemotos(
     private val database: RecordatoriosDatabase,
-    private val remoto: RemoteRecordatoriosDataSource
+    private val remoto: FuenteRemotaRecordatorios
 ) {
 
     suspend fun importar(): ResultadoImportacion {
@@ -33,7 +34,7 @@ class ImportadorRecordatoriosRemotos(
 
             is ResultadoRemoto.ErrorHttp ->
                 return ResultadoImportacion.Error(
-                    "Error HTTP ${respuesta.codigo}"
+                    respuesta.mensajeServicio()
                 )
 
             ResultadoRemoto.Timeout ->
@@ -78,13 +79,13 @@ class ImportadorRecordatoriosRemotos(
                             id = 0L,
                             titulo = dto.titulo,
                             descripcion = dto.descripcion,
-                            categoriaId = 0,
+                            categoriaId = dto.categoriaId ?: 0,
                             categoriaNombre = dto.categoria,
                             prioridad = dto.prioridad,
                             estado = dto.estado,
-                            fechaAviso = null,
-                            ubicacion = null,
-                            fechaCreacion = ahora,
+                            fechaAviso = dto.fechaAviso,
+                            ubicacion = dto.ubicacion,
+                            fechaCreacion = dto.fechaCreacion ?: ahora,
                             estadoSincronizacion =
                                 EstadoSincronizacion.SINCRONIZADO.name,
                             remoteId = dto.id,
@@ -116,9 +117,12 @@ class ImportadorRecordatoriosRemotos(
                         existente.copy(
                             titulo = dto.titulo,
                             descripcion = dto.descripcion,
+                            categoriaId = dto.categoriaId ?: existente.categoriaId,
                             categoriaNombre = dto.categoria,
                             prioridad = dto.prioridad,
-                            estado = dto.estado
+                            estado = dto.estado,
+                            fechaAviso = if (dto.fechaCreacion != null) dto.fechaAviso else existente.fechaAviso,
+                            ubicacion = if (dto.fechaCreacion != null) dto.ubicacion else existente.ubicacion
                         )
                     )
 

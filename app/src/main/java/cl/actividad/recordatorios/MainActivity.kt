@@ -1,11 +1,13 @@
 package cl.actividad.recordatorios
 
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
 import cl.actividad.recordatorios.data.sync.observarConexion
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -80,34 +82,47 @@ import cl.actividad.recordatorios.ui.viewmodel.SincronizacionViewModel
 import cl.actividad.recordatorios.ui.viewmodel.SincronizacionViewModelFactory
 
 class MainActivity : ComponentActivity() {
+    private fun volverAlAcceso() {
+        startActivity(Intent(this, AccesoActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        })
+        finish()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        AppContainer.initialize(applicationContext)
+        val firebase = FirebaseEmuladores.obtener(this)
+        val uid = firebase?.uid
+        if (firebase == null || uid == null) {
+            volverAlAcceso()
+            return
+        }
 
+        val repository = AppContainer.recordatorios(this, firebase, uid)
         val sincronizacionViewModel = ViewModelProvider(
             this,
-            SincronizacionViewModelFactory(
-                if (AppContainer.servidorRemotoConfigurado) {
-                    AppContainer.sincronizadorCreaciones
-                } else {
-                    null
-                }
-            )
+            SincronizacionViewModelFactory(repository)
         )[SincronizacionViewModel::class.java]
 
-        if (AppContainer.servidorRemotoConfigurado) {
-            val conectividad = checkNotNull(getSystemService(ConnectivityManager::class.java))
-            lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    var conectadaAntes: Boolean? = null
-                    observarConexion(conectividad).collect { conectada ->
-                        if (conectadaAntes == false && conectada) {
-                            sincronizacionViewModel.alRecuperarConexion()
-                        }
-                        conectadaAntes = conectada
+        var sesionActiva by mutableStateOf(true)
+        lifecycleScope.launch {
+            firebase.sesiones.collect { uidActual ->
+                if (uidActual != uid && sesionActiva) {
+                    sesionActiva = false
+                    volverAlAcceso()
+                }
+            }
+        }
+        val conectividad = checkNotNull(getSystemService(ConnectivityManager::class.java))
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var conectadaAntes: Boolean? = null
+                observarConexion(conectividad).collect { conectada ->
+                    if (conectadaAntes != true && conectada) {
+                        sincronizacionViewModel.alRecuperarConexion()
                     }
+                    conectadaAntes = conectada
                 }
             }
         }
@@ -115,10 +130,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            if (!sesionActiva) return@setContent
 
             val preferenciasViewModel: PreferenciasViewModel = viewModel(
                 factory = PreferenciasViewModelFactory(
-                    AppContainer.preferencesRepository
+                    AppContainer.preferencias(applicationContext)
                 )
             )
 
@@ -136,7 +152,6 @@ class MainActivity : ComponentActivity() {
             ) {
 
                 val navController = rememberNavController()
-                val repository = AppContainer.recordatoriosRepository
 
                 val listadoViewModel: ListadoViewModel = viewModel(
                     factory = ListadoViewModelFactory(repository)
@@ -195,8 +210,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     OutlinedButton(
                                         onClick = sincronizacionViewModel::sincronizar,
-                                        enabled = AppContainer.servidorRemotoConfigurado &&
-                                                !sincronizando
+                                        enabled = !sincronizando
                                     ) {
                                         Text(
                                             if (sincronizando) {
@@ -205,6 +219,10 @@ class MainActivity : ComponentActivity() {
                                                 "Sincronizar"
                                             }
                                         )
+                                    }
+
+                                    OutlinedButton(onClick = firebase::salir) {
+                                        Text("Cerrar sesión")
                                     }
 
                                     Text(

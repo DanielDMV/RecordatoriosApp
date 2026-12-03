@@ -1,6 +1,5 @@
 package cl.actividad.recordatorios.data.remote
 
-import cl.actividad.recordatorios.BuildConfig
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -10,7 +9,7 @@ import com.google.gson.GsonBuilder
 object RetrofitClient {
 
     fun crear(
-        baseUrl: String = BuildConfig.API_BASE_URL
+        baseUrl: String
     ): RecordatoriosApi {
 
         val cliente = OkHttpClient.Builder()

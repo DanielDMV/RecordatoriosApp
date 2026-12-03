@@ -1,92 +1,59 @@
 package cl.actividad.recordatorios
 
 import android.content.Context
+import androidx.room.ExperimentalRoomApi
 import androidx.room.Room
-import cl.actividad.recordatorios.data.RecordatoriosRepository
+import cl.actividad.recordatorios.data.RepositorioRecordatoriosSincronizados
 import cl.actividad.recordatorios.data.local.RecordatoriosDatabase
 import cl.actividad.recordatorios.data.local.RoomRecordatoriosRepository
-import cl.actividad.recordatorios.data.preferences.DataStorePreferencesRepository
-import cl.actividad.recordatorios.data.preferences.UserPreferencesRepository
 import cl.actividad.recordatorios.data.local.migration.MIGRATION_1_2
 import cl.actividad.recordatorios.data.local.migration.MIGRATION_2_3
 import cl.actividad.recordatorios.data.local.migration.MIGRATION_3_4
-import cl.actividad.recordatorios.BuildConfig
-import cl.actividad.recordatorios.data.remote.RemoteRecordatoriosDataSource
-import cl.actividad.recordatorios.data.remote.RetrofitClient
+import cl.actividad.recordatorios.data.preferences.DataStorePreferencesRepository
+import cl.actividad.recordatorios.data.preferences.UserPreferencesRepository
+import cl.actividad.recordatorios.data.remote.FirebaseEmuladores
 import cl.actividad.recordatorios.data.sync.SincronizadorCreaciones
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 object AppContainer {
-
-    private var database: RecordatoriosDatabase? = null
-
-    private var _recordatoriosRepository: RecordatoriosRepository? = null
-
-    private var _preferencesRepository: UserPreferencesRepository? = null
-
-    val recordatoriosRepository: RecordatoriosRepository
-        get() = checkNotNull(_recordatoriosRepository) {
-            "El repositorio de recordatorios no esta inicializado."
-        }
-
-    val preferencesRepository: UserPreferencesRepository
-        get() = checkNotNull(_preferencesRepository) {
-            "El repositorio de preferencias no esta inicializado."
-        }
+    private val repositoriosPorCuenta = mutableMapOf<String, RepositorioRecordatoriosSincronizados>()
+    private var preferencias: UserPreferencesRepository? = null
 
     @Synchronized
-    fun initialize(context: Context) {
+    fun preferencias(context: Context): UserPreferencesRepository =
+        preferencias ?: DataStorePreferencesRepository(context.applicationContext).also {
+            preferencias = it
+        }
 
-        val appContext = context.applicationContext
-
-        if (database == null) {
-            database = Room.databaseBuilder(
-                appContext,
+    @OptIn(ExperimentalRoomApi::class)
+    @Synchronized
+    fun recordatorios(
+        context: Context,
+        firebase: FirebaseEmuladores,
+        uid: String
+    ): RepositorioRecordatoriosSincronizados {
+        require(firebase.uid == uid)
+        return repositoriosPorCuenta.getOrPut(uid) {
+            val database = Room.databaseBuilder(
+                context.applicationContext,
                 RecordatoriosDatabase::class.java,
-                "recordatorios.db"
+                nombreBasePorCuenta(uid)
             )
-                .addMigrations(
-                    MIGRATION_1_2,
-                    MIGRATION_2_3,
-                    MIGRATION_3_4
-                )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .setAutoCloseTimeout(30, TimeUnit.SECONDS)
                 .build()
-        }
-
-        if (_recordatoriosRepository == null) {
-            _recordatoriosRepository = RoomRecordatoriosRepository(
-                database = checkNotNull(database)
-            )
-        }
-
-        if (_preferencesRepository == null) {
-            _preferencesRepository = DataStorePreferencesRepository(
-                appContext
-            )
-        }
-
-        if (_sincronizadorCreaciones == null && servidorRemotoConfigurado) {
-
-            val api = RetrofitClient.crear()
-
-            _sincronizadorCreaciones = SincronizadorCreaciones(
-                database = checkNotNull(database),
-                remoto = RemoteRecordatoriosDataSource(api)
+            RepositorioRecordatoriosSincronizados(
+                RoomRecordatoriosRepository(database),
+                SincronizadorCreaciones(database, firebase.fuenteRecordatorios(uid))
             )
         }
     }
-    private var _sincronizadorCreaciones: SincronizadorCreaciones? = null
 
-
-    val servidorRemotoConfigurado: Boolean
-        get() {
-            return BuildConfig.DEBUG &&
-                    BuildConfig.API_BASE_URL ==
-                    "http://10.0.2.2:8765/"
-        }
-
-
-    val sincronizadorCreaciones: SincronizadorCreaciones
-        get() = checkNotNull(_sincronizadorCreaciones) {
-            "El sincronizador no esta inicializado."
-        }
+    internal fun nombreBasePorCuenta(uid: String): String {
+        val claveLocal = MessageDigest.getInstance("SHA-256")
+            .digest(uid.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "recordatorios-$claveLocal.db"
+    }
 }

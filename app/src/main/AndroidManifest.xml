@@ -16,6 +16,10 @@
         android:theme="@style/Theme.RecordatoriosApp">
         <activity
             android:name=".MainActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".AccesoActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.RecordatoriosApp"

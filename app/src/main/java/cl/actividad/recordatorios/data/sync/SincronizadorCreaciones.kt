@@ -6,8 +6,9 @@ import cl.actividad.recordatorios.data.local.RecordatorioEntity
 import cl.actividad.recordatorios.data.local.RecordatoriosDatabase
 import cl.actividad.recordatorios.data.remote.CrearRecordatorioRequest
 import cl.actividad.recordatorios.data.remote.RecordatorioDto
-import cl.actividad.recordatorios.data.remote.RemoteRecordatoriosDataSource
+import cl.actividad.recordatorios.data.remote.FuenteRemotaRecordatorios
 import cl.actividad.recordatorios.data.remote.ResultadoRemoto
+import cl.actividad.recordatorios.data.remote.mensajeServicio
 import com.google.gson.GsonBuilder
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
@@ -23,7 +24,7 @@ data class ResultadoEnvios(
 
 class SincronizadorCreaciones(
     private val database: RecordatoriosDatabase,
-    private val remoto: RemoteRecordatoriosDataSource
+    private val remoto: FuenteRemotaRecordatorios
 ) {
 
     private val operaciones = database.operacionPendienteDao()
@@ -182,19 +183,30 @@ class SincronizadorCreaciones(
         true
     }
 
-    suspend fun importarDesdeServidor(): ResultadoImportacion = importador.importar()
+    suspend fun importarDesdeServidor(): ResultadoImportacion = ejecucion.withLock {
+        importador.importar()
+    }
 
     private fun OperacionPendienteEntity.esEnvio(): Boolean =
         tipo == "CREAR" || tipo == "ACTUALIZAR"
 
     private fun RecordatorioEntity.solicitud() =
-        CrearRecordatorioRequest(titulo, descripcion, categoriaNombre, prioridad, estado)
+        CrearRecordatorioRequest(
+            titulo, descripcion, categoriaNombre, prioridad, estado,
+            categoriaId.takeIf { remoto.incluyeDetalles },
+            fechaAviso.takeIf { remoto.incluyeDetalles },
+            ubicacion.takeIf { remoto.incluyeDetalles },
+            fechaCreacion.takeIf { remoto.incluyeDetalles }
+        )
 
     private fun RecordatorioDto.solicitud() =
-        CrearRecordatorioRequest(titulo, descripcion, categoria, prioridad, estado)
+        CrearRecordatorioRequest(
+            titulo, descripcion, categoria, prioridad, estado,
+            categoriaId, fechaAviso, ubicacion, fechaCreacion
+        )
 
     private fun ResultadoRemoto<*>.mensaje(): String = when (this) {
-        is ResultadoRemoto.ErrorHttp -> "Error HTTP ${codigo}"
+        is ResultadoRemoto.ErrorHttp -> mensajeServicio()
         ResultadoRemoto.Timeout -> ERROR_TIMEOUT
         ResultadoRemoto.SinConexion -> "Sin conexión con el servidor"
         is ResultadoRemoto.Exito -> error("Se esperaba un error remoto")

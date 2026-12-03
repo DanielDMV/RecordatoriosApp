@@ -17,3 +17,7 @@ local.properties
 /.idea/
 /respaldos/
 /servicio-simulado/*.db
+/firebase-debug*.log
+/firestore-debug.log
+/ui-debug.log
+/auth-debug.log

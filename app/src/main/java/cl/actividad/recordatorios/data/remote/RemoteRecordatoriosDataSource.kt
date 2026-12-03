@@ -16,15 +16,23 @@ sealed interface ResultadoRemoto<out T> {
     data object SinConexion : ResultadoRemoto<Nothing>
 }
 
+internal fun ResultadoRemoto.ErrorHttp.mensajeServicio(): String = when (codigo) {
+    401 -> "La sesión dejó de estar disponible"
+    403 -> "La cuenta no tiene permiso para esta operación"
+    502 -> "La respuesta remota no es válida"
+    503 -> "El servicio remoto no está disponible"
+    else -> "Error HTTP $codigo"
+}
+
 class RemoteRecordatoriosDataSource(
     private val api: RecordatoriosApi
-) {
+) : FuenteRemotaRecordatorios {
 
-    suspend fun consultar():
+    override suspend fun consultar():
             ResultadoRemoto<List<RecordatorioDto>> =
         procesar { api.obtenerRecordatorios() }
 
-    suspend fun crear(
+    override suspend fun crear(
         operationId: String,
         request: CrearRecordatorioRequest
     ): ResultadoRemoto<RecordatorioDto> {
@@ -36,7 +44,7 @@ class RemoteRecordatoriosDataSource(
         }
     }
 
-    suspend fun actualizar(
+    override suspend fun actualizar(
         remoteId: String,
         operationId: String,
         request: CrearRecordatorioRequest
@@ -69,7 +77,7 @@ class RemoteRecordatoriosDataSource(
         }
     }
 
-    suspend fun consultarOperacion(
+    override suspend fun consultarOperacion(
         operationId: String
     ): ResultadoRemoto<RecordatorioDto> {
 

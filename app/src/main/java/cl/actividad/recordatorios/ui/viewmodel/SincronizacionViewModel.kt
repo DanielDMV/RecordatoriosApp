@@ -3,7 +3,7 @@ package cl.actividad.recordatorios.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import cl.actividad.recordatorios.data.sync.SincronizadorCreaciones
+import cl.actividad.recordatorios.data.RepositorioRecordatoriosSincronizados
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,16 +11,10 @@ import kotlinx.coroutines.launch
 import cl.actividad.recordatorios.data.sync.ResultadoImportacion
 
 class SincronizacionViewModel(
-    private val sincronizador: SincronizadorCreaciones?
+    private val sincronizador: RepositorioRecordatoriosSincronizados
 ) : ViewModel() {
 
-    private val _mensaje = MutableStateFlow(
-        if (sincronizador == null) {
-            "Servicio remoto no configurado."
-        } else {
-            "Sincronizacion disponible."
-        }
-    )
+    private val _mensaje = MutableStateFlow("Sincronización disponible.")
 
     val mensaje = _mensaje.asStateFlow()
 
@@ -38,10 +32,7 @@ class SincronizacionViewModel(
             if (automatica) reconexionPendiente = true
             return
         }
-        val servicio = sincronizador ?: run {
-            _mensaje.value = "No existe un servidor remoto configurado."
-            return
-        }
+        val servicio = sincronizador
 
         _procesando.value = true
         viewModelScope.launch {
@@ -65,7 +56,7 @@ class SincronizacionViewModel(
         }
     }
 
-    private suspend fun ejecutarSincronizacion(servicio: SincronizadorCreaciones) {
+    private suspend fun ejecutarSincronizacion(servicio: RepositorioRecordatoriosSincronizados) {
         _mensaje.value = "Sincronizando recordatorios..."
         try {
             val envios = servicio.enviarPendientes()
@@ -92,7 +83,7 @@ class SincronizacionViewModel(
 }
 
 class SincronizacionViewModelFactory(
-    private val sincronizador: SincronizadorCreaciones?
+    private val sincronizador: RepositorioRecordatoriosSincronizados
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")

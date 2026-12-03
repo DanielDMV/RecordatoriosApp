@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cl.actividad.recordatorios"
+        applicationId = "cl.actividad.recordatorios.a4"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -22,18 +22,19 @@ android {
 
         buildConfigField(
             "String",
-            "API_BASE_URL",
-            "\"https://example.com/\""
+            "FIREBASE_EMULATOR_HOST",
+            "\"\""
         )
     }
 
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             buildConfigField(
                 "String",
-                "API_BASE_URL",
-                "\"http://10.0.2.2:8765/\""
+                "FIREBASE_EMULATOR_HOST",
+                "\"10.0.2.2\""
             )
         }
 
@@ -91,6 +92,10 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     androidTestImplementation(libs.okhttp.mockwebserver)
 }

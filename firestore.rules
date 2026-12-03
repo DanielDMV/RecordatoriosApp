@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esTitular(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/reminders/{reminderId} {
+      allow get, list: if esTitular(uid);
+      allow create, update: if esTitular(uid);
+    }
+
+    match /users/{uid}/operations/{operationId} {
+      allow get, create: if esTitular(uid);
+    }
+  }
+}

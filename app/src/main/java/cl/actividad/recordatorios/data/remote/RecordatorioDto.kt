@@ -6,7 +6,11 @@ data class RecordatorioDto(
     val descripcion: String?,
     val categoria: String,
     val prioridad: String,
-    val estado: String
+    val estado: String,
+    val categoriaId: Int? = null,
+    val fechaAviso: String? = null,
+    val ubicacion: String? = null,
+    val fechaCreacion: Long? = null
 )
 
 data class CrearRecordatorioRequest(
@@ -14,5 +18,9 @@ data class CrearRecordatorioRequest(
     val descripcion: String?,
     val categoria: String,
     val prioridad: String,
-    val estado: String
+    val estado: String,
+    val categoriaId: Int? = null,
+    val fechaAviso: String? = null,
+    val ubicacion: String? = null,
+    val fechaCreacion: Long? = null
 )
