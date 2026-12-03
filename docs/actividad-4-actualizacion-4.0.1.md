@@ -10,6 +10,7 @@ La compilación se firmó con el mismo certificado de 4.0.0. Se verificó la act
 
 ## Artefactos firmados
 
+- Fecha de generación: 3 de diciembre de 2026.
 - Código fuente `01c10692d33965e0d526a7d247f56d9601ce75e2`.
 - `RecordatoriosApp_4.0.1-release.apk`, SHA-256 `D70CDBEDB1A715F9A25D902CD11A76F140EB37FB2C9901F063EBEE7A1E462FBA`.
 - `RecordatoriosApp_4.0.1-release.aab`, SHA-256 `D9FF5BE1886E613D1F23FB9DDD66E33288EBF9AFB539E0860428128ABBC7BE44`.
