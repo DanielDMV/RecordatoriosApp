@@ -1,0 +1,7 @@
+RecordatoriosA4_A: APK 4.0.0 (2) instalado, aplicación sin depuración. pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]
+RecordatoriosA4_B: APK 4.0.0 (2) instalado, aplicación sin depuración. pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]
+A: registro real en Firebase Auth y base vacía.
+A: guardado en Room y creación confirmada en Firestore.
+B: inicio con la misma cuenta y recuperación de un registro en Room.
+B: reapertura del proceso con sesión y registro local recuperados.
+B: cierre de sesión y retorno al acceso.
