@@ -1,0 +1,3 @@
+Emulador Android: actualización 4.0.0 a 4.0.1. Se conservó la sesión, el recordatorio local y la sincronización con Firestore.
+Samsung: el APK 4.0.1 instalado coincide por SHA-256 con el archivo firmado de entrega.
+Samsung: ícono de 4.0.1 visible en la ficha de RecordatoriosApp.
