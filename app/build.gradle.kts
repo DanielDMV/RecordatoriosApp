@@ -88,13 +88,9 @@ android {
             }
             signingConfig = signingConfigs.findByName("release")
 
+            // La optimización parcial heredada rompe el acceso entre clases de Kotlin en el APK.
             optimization {
-                enable = true
-                packageScope = setOf(
-                    "androidx.**",
-                    "kotlin.**",
-                    "kotlinx.**"
-                )
+                enable = false
             }
         }
     }
